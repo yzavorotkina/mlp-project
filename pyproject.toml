@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "miniml-regression"
+version = "0.2.0"
+description = "Многослойный перцептрон на NumPy с ручным вычислением градиентов"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23"]
+
+[project.optional-dependencies]
+regression = ["scipy>=1.9"]
+examples = ["scipy>=1.9", "matplotlib>=3.6"]
+
+[tool.setuptools]
+packages = ["miniml"]

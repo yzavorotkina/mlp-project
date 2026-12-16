@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.optimize import minimize
 from .nn import Linear, Tanh, Sigmoid, ReLU, Sequential
 from .losses import MSELoss, MAELoss
 
@@ -17,6 +16,8 @@ class MLPRegressor:
         self.max_iter, self.restarts, self.penalty = max_iter, restarts, penalty
 
     def fit(self, x, y):
+        from scipy.optimize import minimize
+
         x = np.asarray(x, dtype=float).reshape(-1, 1)
         y = np.asarray(y, dtype=float).reshape(-1, 1)
         if len(x) != len(y) or not len(x):
@@ -33,21 +34,30 @@ class MLPRegressor:
                 if i < len(sizes)-2:
                     layers.append(self.activation_class())
             net = Sequential(*layers)
-            linear = [layer for layer in layers if isinstance(layer, Linear)]
-            arrays = [a for layer in linear for a in (layer.weight, layer.bias)]
+            parameters = tuple(net.parameters())
+            arrays = [value for value, _ in parameters]
+            loss = self.loss_class()
+
             def assign(vector):
                 offset = 0
                 for a in arrays:
                     a[:] = vector[offset:offset+a.size].reshape(a.shape)
                     offset += a.size
+
             def objective(vector):
                 assign(vector)
-                loss = self.loss_class()
                 value = loss.forward(net.forward(x), target)
                 net.backward(loss.backward())
-                grad = np.concatenate([g.ravel() for layer in linear for g in (layer.grad_weight, layer.grad_bias)])
-                return value + self.penalty*np.dot(vector, vector), grad + 2*self.penalty*vector
-            result = minimize(objective, np.concatenate([a.ravel() for a in arrays]), jac=True, method='L-BFGS-B', options={'maxiter': self.max_iter})
+                grad = np.concatenate([g.ravel() for _, g in parameters])
+                return (
+                    value + self.penalty * np.dot(vector, vector),
+                    grad + 2 * self.penalty * vector,
+                )
+
+            result = minimize(
+                objective, np.concatenate([a.ravel() for a in arrays]),
+                jac=True, method="L-BFGS-B", options={"maxiter": self.max_iter},
+            )
             if best is None or result.fun < best[0].fun:
                 assign(result.x)
                 best = (result, net)

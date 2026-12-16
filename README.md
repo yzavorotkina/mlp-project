@@ -1,17 +1,51 @@
 # MiniML: многослойный перцептрон
 
-Прямой и обратный проходы реализованы на NumPy. SciPy L-BFGS-B оптимизирует веса, используя вручную вычисленные градиенты. PyTorch и scikit-learn не требуются.
+MiniML позволяет собрать сеть из слоёв и обучить её с помощью SGD на NumPy. Для одномерной регрессии есть готовый класс `MLPRegressor` с методами `fit` и `predict`. Он использует L-BFGS-B из SciPy. В обоих случаях слои вычисляют градиенты вручную.
+
+## Установка
+
+В корне проекта выполните `python -m pip install .` для базовой библиотеки с NumPy. Для `MLPRegressor.fit` установите `python -m pip install ".[regression]"`. Вариант `python -m pip install -e ".[examples]"` включает SciPy и Matplotlib для всех примеров и тестов.
+
+## Ручное обучение на косинусе
+
+Сеть получает один признак и возвращает одно число. Между двумя линейными слоями стоит Tanh. В каждой эпохе перемешиваем 100 точек и делим их на пять пакетов.
+
+```python
+import numpy as np
+from miniml import Linear, Tanh, Sequential, MSELoss, SGD, mse
+
+rng = np.random.default_rng(42)
+x = np.linspace(-1, 1, 100).reshape(-1, 1)
+y = np.cos(np.pi * x)
+model = Sequential(Linear(1, 8, rng), Tanh(), Linear(8, 1, rng))
+loss = MSELoss()
+optimizer = SGD(model.parameters(), lr=0.05)
+
+for epoch in range(500):
+    for batch in rng.permutation(len(x)).reshape(-1, 20):
+        prediction = model.forward(x[batch])
+        loss.forward(prediction, y[batch])
+        model.backward(loss.backward())
+        optimizer.step()
+
+print(f"MSE на обучающих точках = {mse(y, model.forward(x)):.6f}")
+```
+
+В контрольном запуске MSE на обучающих точках составила 0,002247. Для оценки на отложенных точках см. сравнение активаций ниже.
+
+Вызов `backward` перезаписывает градиенты текущего пакета. Только `optimizer.step()` меняет параметры по формуле $w \leftarrow w - \eta \nabla_w L$. Чтобы попробовать собственную активацию, импортируйте `Activation` из `miniml` и замените `Tanh()` на `Activation(np.sin, np.cos)`. Второй аргумент задаёт производную по входу.
 
 ## Запуск в PyCharm
 
 1. Откройте папку `mlp_project` через **File → Open**.
-2. Создайте виртуальное окружение Python 3.10+ и в терминале проекта выполните `pip install -r requirements.txt`.
+2. Создайте виртуальное окружение Python 3.10+ и в терминале проекта выполните `python -m pip install -e ".[examples]"`.
 3. Выполните `python -m examples.regression`. Эксперимент может занять несколько минут. В `results/` появятся таблица результатов и три графика лучших моделей.
 4. Для проверки загрузчика MNIST выполните `python -m examples.mnist_loader`. При первом запуске нужны интернет и доступ к Google Cloud Storage; файлы сохраняются в `data/mnist/`.
 5. Проверки: `python -m unittest discover -s tests`.
 
 ## Состав
 
+- `miniml/optim.py` содержит оптимизатор SGD.
 - `miniml/nn.py`: линейный слой, Tanh, Sigmoid, ReLU и последовательная композиция; каждый слой реализует forward/backward.
 - `miniml/losses.py`: MSE и MAE с производными. `metrics.py`: MSE, MAE, R² и accuracy.
 - `miniml/regressor.py`: интерфейс fit/predict, нормализация целевой переменной только по обучающей части, несколько случайных запусков и L2-регуляризация.
